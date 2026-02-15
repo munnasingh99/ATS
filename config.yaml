@@ -1,0 +1,96 @@
+# ATS Scanner Configuration File
+
+app:
+  name: "ATS Scanner"
+  version: "0.1.0"
+  debug: false
+  
+ui:
+  title: "🎯 ATS Scanner - CV Compatibility Checker"
+  page_icon: "📄"
+  layout: "wide"
+  sidebar_state: "expanded"
+  
+parsing:
+  # PDF parsing strategy: pdfplumber, pypdf2, ocr
+  pdf_parser: "pdfplumber"
+  # Enable OCR fallback for scanned documents
+  enable_ocr: true
+  # Minimum words extracted before triggering OCR
+  ocr_threshold: 50
+  # Text cleaning options
+  remove_extra_whitespace: true
+  normalize_unicode: true
+  
+scoring:
+  # Scoring method: keyword, semantic, hybrid
+  method: "keyword"  # Week 1 uses keyword
+  
+  # TF-IDF settings
+  tfidf:
+    max_features: 500
+    ngram_range: [1, 2]  # unigrams and bigrams
+    min_df: 1
+    max_df: 0.95
+    use_idf: true
+  
+  # Text preprocessing
+  preprocessing:
+    lowercase: true
+    remove_stopwords: true
+    use_stemming: false
+    use_lemmatization: true
+  
+  # Score normalization
+  score_range: [0, 100]
+  min_threshold: 30
+  
+  # Keyword extraction
+  top_matched_keywords: 20
+  top_missing_keywords: 20
+  
+storage:
+  upload_dir: "data/uploads"
+  sample_data_dir: "data/sample_data"
+  models_dir: "models"
+  logs_dir: "logs"
+  
+  # Week 2+ settings
+  chromadb_path: "data/chromadb"
+  
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  format: "{time:YYYY-MM-DD HH:mm:ss} | {level} | {message}"
+  file: "logs/ats_scanner.log"
+  rotation: "10 MB"
+  retention: "1 week"
+  
+files:
+  max_size_mb: 10
+  allowed_extensions:
+    - "pdf"
+    - "docx"
+  
+# Week 2+ Configuration (will be activated later)
+embeddings:
+  model_name: "all-MiniLM-L6-v2"
+  model_path: "models/embeddings"
+  dimension: 384
+  
+rag:
+  top_k_chunks: 3
+  similarity_threshold: 0.6
+  chunk_strategy: "semantic"  # semantic, fixed_size
+  
+llm:
+  provider: "gemini"  # gemini, ollama
+  model: "gemini-1.5-flash"
+  temperature: 0.3
+  max_tokens: 1000
+  
+hpc:
+  enabled: false
+  cluster_name: "local"
+  batch_size: 64
+  epochs: 10
+  learning_rate: 0.00002
