@@ -82,3 +82,13 @@ tmp/
 data/sample_data/*.pdf
 data/sample_data/*.docx
 !data/sample_data/README.md
+
+*.traineddata
+*.dll
+*.exe
+*.png
+*.jar
+*.train
+tessdata/*
+!tessdata/.gitkeep
+!tessdata/eng.traineddata

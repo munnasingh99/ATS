@@ -78,8 +78,8 @@ embeddings:
   dimension: 384
   
 rag:
-  top_k_chunks: 3
-  similarity_threshold: 0.6
+  top_k_chunks: 5  # Increased for better coverage
+  similarity_threshold: 0.5  # Lowered for more inclusive matching
   chunk_strategy: "semantic"  # semantic, fixed_size
   
 llm:

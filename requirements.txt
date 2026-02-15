@@ -30,8 +30,14 @@ mypy==1.8.0
 tqdm==4.66.1
 loguru==0.7.2
 
-# Future Dependencies (Week 2+)
-# sentence-transformers==2.3.1
-# chromadb==0.4.22
-# google-generativeai==0.3.2
-# torch==2.1.2
+# Day 2+ Dependencies - Semantic Understanding
+sentence-transformers==2.3.1
+chromadb==0.4.22
+torch==2.1.2
+
+# Day 3+ Dependencies - LLM Integration
+google-generativeai==0.3.2
+
+# Future Dependencies (if needed)
+# datasets==2.16.1
+# accelerate==0.26.1

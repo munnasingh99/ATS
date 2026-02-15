@@ -12,7 +12,14 @@ from loguru import logger
 from src.config import config
 from src.parser import DocumentParser
 from src.scorer import KeywordScorer
-from src.utils import get_file_size_mb
+
+# Try to import semantic scorer (Day 2+)
+try:
+    from src.embedder import SemanticScorer
+    SEMANTIC_AVAILABLE = True
+except ImportError:
+    SEMANTIC_AVAILABLE = False
+    logger.warning("Semantic scorer not available - install dependencies")
 
 
 # Page configuration
@@ -80,6 +87,20 @@ def render_sidebar():
         
         st.header("⚙️ Settings")
         
+        # Scoring method selector
+        scoring_method = st.radio(
+            "Scoring Method",
+            ["Keyword (TF-IDF)", "Semantic (Embeddings)"],
+            index=1,  # Default to semantic
+            help="Choose between keyword matching or semantic understanding"
+        )
+        
+        # Store in session state
+        if 'scoring_method' not in st.session_state:
+            st.session_state.scoring_method = scoring_method
+        else:
+            st.session_state.scoring_method = scoring_method
+        
         # Debug mode
         debug_mode = st.checkbox("Debug Mode", value=config.debug)
         
@@ -89,8 +110,9 @@ def render_sidebar():
         st.markdown("---")
         
         st.markdown(
-            """
-            **Version:** 0.1.0 (MVP)  
+            f"""
+            **Version:** 0.2.0 (Day 2)  
+            **Method:** {scoring_method}  
             **Developer:** DevBot  
             **Project:** ATS-Scanner
             """
@@ -158,9 +180,11 @@ def render_analysis_button(jd_file, cv_file):
     # Show file info
     col1, col2 = st.columns(2)
     with col1:
-        st.success(f"✅ JD: {jd_file.name} ({get_file_size_mb(jd_file.name):.2f} MB)")
+        file_size_mb = jd_file.size / (1024 * 1024)
+        st.success(f"✅ JD: {jd_file.name} ({file_size_mb:.2f} MB)")
     with col2:
-        st.success(f"✅ CV: {cv_file.name} ({get_file_size_mb(cv_file.name):.2f} MB)")
+        file_size_mb = cv_file.size / (1024 * 1024)
+        st.success(f"✅ CV: {cv_file.name} ({file_size_mb:.2f} MB)")
     
     st.markdown("---")
     
@@ -217,8 +241,19 @@ def perform_analysis(jd_file, cv_file):
         status_text.text("🔍 Analyzing compatibility...")
         progress_bar.progress(70)
         
-        scorer = KeywordScorer()
-        result = scorer.score(jd_text, cv_text)
+        # Choose scorer based on user selection
+        scoring_method = st.session_state.get('scoring_method', 'Keyword (TF-IDF)')
+        
+        if scoring_method == "Semantic (Embeddings)" and SEMANTIC_AVAILABLE:
+            status_text.text("🧠 Generating semantic embeddings...")
+            scorer = SemanticScorer()
+            cv_id = cv_file.name.split('.')[0]  # Use filename as ID
+            result = scorer.score(jd_text, cv_text, cv_id)
+        else:
+            if scoring_method == "Semantic (Embeddings)" and not SEMANTIC_AVAILABLE:
+                st.warning("⚠️ Semantic scoring not available. Using keyword matching.")
+            scorer = KeywordScorer()
+            result = scorer.score(jd_text, cv_text)
         
         time.sleep(0.5)
         
@@ -272,16 +307,30 @@ def render_results():
         )
     
     with col2:
-        st.metric(
-            label="Keyword Match",
-            value=f"{result['match_percentage']:.1f}%"
-        )
+        # Show different metric based on scoring method
+        if 'match_percentage' in result:
+            st.metric(
+                label="Keyword Match",
+                value=f"{result['match_percentage']:.1f}%"
+            )
+        elif 'total_chunks' in result:
+            st.metric(
+                label="CV Sections",
+                value=result['total_chunks']
+            )
     
     with col3:
-        st.metric(
-            label="Matched Keywords",
-            value=len(result['matched_keywords'])
-        )
+        # Show different metric based on scoring method
+        if 'matched_keywords' in result:
+            st.metric(
+                label="Matched Keywords",
+                value=len(result.get('matched_keywords', []))
+            )
+        elif 'relevant_sections' in result:
+            st.metric(
+                label="Relevant Sections",
+                value=len(result.get('relevant_sections', []))
+            )
     
     # Score interpretation
     if score >= 80:
@@ -298,33 +347,68 @@ def render_results():
     # Detailed keyword analysis
     col1, col2 = st.columns(2)
     
+    # Check if semantic scoring was used
+    is_semantic = 'relevant_sections' in result
+    
     with col1:
-        st.subheader("✅ Matched Keywords")
-        if result['matched_keywords']:
-            # Display as pills/tags
-            keywords_html = " ".join([
-                f'<span style="background-color: #28a745; color: white; '
-                f'padding: 5px 10px; border-radius: 15px; margin: 3px; '
-                f'display: inline-block;">{kw}</span>'
-                for kw in result['matched_keywords'][:15]
-            ])
-            st.markdown(keywords_html, unsafe_allow_html=True)
+        if is_semantic:
+            st.subheader("📌 Most Relevant CV Sections")
+            if result.get('relevant_sections'):
+                for i, section in enumerate(result['relevant_sections'][:3], 1):
+                    similarity_pct = section['similarity'] * 100
+                    st.markdown(f"**{i}. {section['section_type'].title()}** ({similarity_pct:.1f}% match)")
+                    st.text_area(
+                        f"Section {i}",
+                        section['text'][:300] + "..." if len(section['text']) > 300 else section['text'],
+                        height=100,
+                        key=f"section_{i}",
+                        label_visibility="collapsed"
+                    )
+            else:
+                st.info("No relevant sections found")
         else:
-            st.info("No matched keywords found")
+            st.subheader("✅ Matched Keywords")
+            if result.get('matched_keywords'):
+                # Display as pills/tags
+                keywords_html = " ".join([
+                    f'<span style="background-color: #28a745; color: white; '
+                    f'padding: 5px 10px; border-radius: 15px; margin: 3px; '
+                    f'display: inline-block;">{kw}</span>'
+                    for kw in result['matched_keywords'][:15]
+                ])
+                st.markdown(keywords_html, unsafe_allow_html=True)
+            else:
+                st.info("No matched keywords found")
     
     with col2:
-        st.subheader("❌ Missing Keywords")
-        if result['missing_keywords']:
-            # Display as pills/tags
-            keywords_html = " ".join([
-                f'<span style="background-color: #dc3545; color: white; '
-                f'padding: 5px 10px; border-radius: 15px; margin: 3px; '
-                f'display: inline-block;">{kw}</span>'
-                for kw in result['missing_keywords'][:15]
-            ])
-            st.markdown(keywords_html, unsafe_allow_html=True)
+        if is_semantic:
+            st.subheader("📊 Section Scores")
+            if result.get('section_scores'):
+                for section_type, score in sorted(
+                    result['section_scores'].items(),
+                    key=lambda x: x[1],
+                    reverse=True
+                )[:5]:
+                    score_pct = score * 100
+                    st.metric(
+                        label=section_type.title(),
+                        value=f"{score_pct:.1f}%"
+                    )
+            else:
+                st.info("No section scores available")
         else:
-            st.success("All key requirements covered!")
+            st.subheader("❌ Missing Keywords")
+            if result.get('missing_keywords'):
+                # Display as pills/tags
+                keywords_html = " ".join([
+                    f'<span style="background-color: #dc3545; color: white; '
+                    f'padding: 5px 10px; border-radius: 15px; margin: 3px; '
+                    f'display: inline-block;">{kw}</span>'
+                    for kw in result['missing_keywords'][:15]
+                ])
+                st.markdown(keywords_html, unsafe_allow_html=True)
+            else:
+                st.success("All key requirements covered!")
     
     st.markdown("---")
     
